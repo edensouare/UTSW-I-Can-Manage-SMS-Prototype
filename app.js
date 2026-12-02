@@ -169,6 +169,11 @@ else{el.append(mk('h2','',t[0]),mk('p','mut2',t[1]));for(let i=0;i<4;i++){const 
 }
 async function go(text){
  const v=text.trim();if(!v||!S.on||S.busy)return;
+ const direct=directCareReply(v);
+ if(direct){
+   S.msgs.push({a:0,t:v,ts:stamp()});
+   say(direct.text);S.q=direct.q;render();sync();return;
+ }
  const session=S;session.busy=true;session.msgs.push({a:0,t:v,ts:stamp()});render();sync();
  await new Promise(resolve=>setTimeout(resolve,650));
  if(session!==S||!S.on)return;
@@ -287,7 +292,7 @@ try{
  if(reply.id){S.ctx='mod';S.slide=reply.id;}
  else{S.ctx=null;if(reply.text?.includes('finished this topic'))S.slide=null;}
  S.q=reply.q||withResume(MENUQ);
-}catch{if(S===session&&S.on){S.ctx=null;say('The guide is unavailable. Please try again.');S.ping=false;S.q=MENUQ}}
+}catch{if(S===session&&S.on){S.ctx=null;say('The guide is unavailable. Please contact your care team directly. If this may be a medical emergency, call 911 now.');S.ping=false;S.q=MENUQ}}
 
 }
 $('#on').onclick=()=>{unlockAudio();S={on:true,ctx:null,msgs:[],q:[],request:S.request};$('#settings').open=false;menu();sync();render();$('#ti').focus()};

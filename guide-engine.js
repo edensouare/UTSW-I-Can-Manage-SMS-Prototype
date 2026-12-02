@@ -1,3 +1,31 @@
+const HELP_FILLER = new Set('i im we me my you u can could would please pls plz someone somebody anybody anyone need needs needing some a an the little bit really just right now today help helping assistance support with this that it hi hello hey have question questions ask something want to dont know what do should how am confused lost'.split(' '));
+const careTeamReply = {
+  text: "I can’t answer that from the I Can Manage guides. Please contact your care team directly. This inbox is unmonitored. If you think this may be a medical emergency, call 911 now.",
+  q: []
+};
+
+function directCareReply(message) {
+  const text = message.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const emergency = [
+    /\b(?:cant|cannot|can t|unable to|struggling to|hard to) (?:catch my breath|breathe)\b/,
+    /\b(?:trouble breathing|difficulty breathing|gasping for (?:air|breath)|not breathing|wont wake up|bleeding (?:heavily|that wont stop))\b/,
+    /\b(?:im|i am|hes|shes|is) (?:choking|unconscious)\b/,
+    /\b(?:this is an emergency|need an ambulance|call (?:me )?an ambulance|should i call 911)\b/
+  ];
+  if (emergency.some(pattern => pattern.test(text))) {
+    return {text: "Call 911 now. This inbox is unmonitored and can’t send help.", q: []};
+  }
+  const subject = text.split(' ').filter(word => !HELP_FILLER.has(word));
+  if (!subject.length) return {
+    text: "What do you need help with? You can ask about a care step, a visit, or how to reach your care team.",
+    q: [['Learning modules','GUIDES'],['My visits','NEXT VISIT'],['Care team','CARE']]
+  };
+  const individualDecision = /\b(?:should i|can i|do i need to|is it safe to|may i|how (?:much|many))\b/.test(text)
+    && /\b(?:dose|dosage|pills?|medications?|medicines?|meds|tablets?|prescriptions?|take extra|double|skip my|stop taking|go to (?:the )?(?:er|hospital))\b/.test(text);
+  if (individualDecision || /\b(?:diagnose me|am i infected|is (?:my|this) .{0,40}infected|do i have (?:an infection|cancer))\b/.test(text)) return careTeamReply;
+  return null;
+}
+
 function createGuideEngine({slides,cards,images,modules,guideReply,choose,phraseReply=async()=>null}){
 const groups = Map.groupBy ? Map.groupBy(slides, s => s.id.slice(0,5)) : slides.reduce((map,s)=>{
   const key=s.id.slice(0,5);
@@ -78,7 +106,7 @@ function scoreText(text,terms,phrase,bigrams){
 }
 function localChoose(options,question,previous){
   if(!Array.isArray(options)||!options.length)return 'NONE';
-  const terms=tokenizeQuery(question);
+  const terms=tokenizeQuery(question).filter(term=>!HELP_FILLER.has(term));
   const phrase=String(question||'').toLowerCase().replace(/[^a-z0-9\s]+/g,' ').replace(/\s+/g,' ').trim();
   const bigrams=queryBigrams(question);
   if(!terms.length)return 'NONE';
@@ -103,6 +131,13 @@ function localChoose(options,question,previous){
       const heading=card?cleanHeading(card.heading):'';
       s+=scoreText(heading,terms,phrase,bigrams)*3;
       s+=scoreText(opt[1],terms,phrase,bigrams);
+    }
+    if(!isDeckCatalog && s>0){
+      // A shared topic word alone is weak evidence for a multi-part question.
+      const words=phrase.split(' ').filter(word=>word.length>2 && !STOPWORDS.has(word) && !HELP_FILLER.has(word));
+      const passage=String(opt[1]).toLowerCase();
+      const covered=words.filter(word=>tokenizeQuery(word).some(term=>passage.includes(term)));
+      if(words.length && covered.length / words.length < 0.6)continue;
     }
     if(s>bestScore){bestScore=s;bestId=id}
   }
@@ -198,6 +233,8 @@ function topics(module){
   return {text:'Which topic would you like to start with?\n'+decks.map((rows,i)=>(i+1)+'. '+rows[0].deck).join('\n')+'\n\nReply with a number.',id:'topics:'+module,q:decks.map((rows,i)=>[String(i+1),String(i+1)])};
 }
 async function answer(question, previous){
+  const direct=directCareReply(question);
+  if(direct)return direct;
   const q=question.trim().toUpperCase();
   if(/^(MENU|GUIDES?|MODULES?|HELP|START)$/.test(q))return {text:guideReply('menu'),id:'mod-menu',q:modules.map(m=>[String(m.number),'GUIDE '+m.number])};
   if((previous==='mod-menu'||previous==='menu'||previous==='guides') && /^([1-9]|10)$/.test(q)){
@@ -284,17 +321,20 @@ async function answer(question, previous){
       q: [['Treatment Team Guide','GUIDE 3'],['Menu','Menu']]
     };
   }
+  if(/^(?:WHAT ABOUT (?:THE |MY )?(?:TUBE|DRAIN)|WHAT DO YOU MEAN|WHICH ONE|WHAT ABOUT IT)[?!. ]*$/.test(q))return clarify;
   const context=last?last.deck+' '+cleanHeading(cards[id].heading):'';
   const catalog=[...groups].map(([key,rows])=>[key,rows[0].deck,[...new Set(rows.filter(isSubstantive).map(s=>cleanHeading(cards[s.id]?.heading)).filter(Boolean))].join(' | ').slice(0,650)]);
   const deck=await select('Select a relevant topic or NONE for unclear, unsupported or individual clinical decisions.',catalog,question,context);
   const pages=groups.get(deck)?.filter(isSubstantive);
-  if(!pages?.length)return clarify;
+  if(!pages?.length)return careTeamReply;
   const selected=await select('Select the passage that answers the question. For a general how-to select the beginning of the instructions. Use NONE if unsupported.',pages.map(s=>[s.id,normText(s.text).slice(0,2000)]),question,context);
   const slide=pages.find(s=>s.id===selected);
-  if(!slide)return clarify;
-  if(deck==='06-01' && slide.page>=7)return trachStart();
+  if(!slide)return careTeamReply;
+
   const card=cards[slide.id];
   const conversational=await phraseReply(question,slide,card);
+  if(conversational==='UNSUPPORTED')return careTeamReply;
+  if(deck==='06-01' && slide.page>=7)return trachStart();
   if(conversational){
     const lastPart=card.chunks.length-1;
     const hasNext=content.some(s=>s.url===slide.url && s.page>slide.page);
