@@ -83,11 +83,6 @@ h1{font-size:20px;margin:0 0 4px}p{margin:0 0 8px}.mut{color:var(--mut);font-siz
 .ios-dl span{width:24px;height:24px;border-radius:50%;background:#e9e9eb;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .ios-dl:hover span,.ios-dl:focus-visible span{background:#dcdce0}
 .save-action{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 10px;background:transparent;color:#145592;border:0;border-radius:8px;font:600 13.5px system-ui;cursor:pointer;text-decoration:none}
-.saved-img-row{display:flex;align-items:center;gap:8px;margin:8px 0}.saved-img-row img{flex:1;min-width:0}
-#saved-items{box-sizing:border-box;width:min(390px,94vw);max-height:80vh;border:1px solid #aaa;border-radius:16px;background:var(--card);color:var(--fg);padding:18px}
-#saved-items::backdrop{background:#0006}
-#saved-items article{border-top:1px solid #aaa;padding:12px 0;white-space:pre-line;overflow-wrap:anywhere}
-#saved-items img{display:block;max-width:100%;height:auto;border-radius:12px}
 </style>
 </head>
 <body>
@@ -118,11 +113,7 @@ h1{font-size:20px;margin:0 0 4px}p{margin:0 0 8px}.mut{color:var(--mut);font-siz
 </div></div>
 </div>
 </div>
-<dialog id="saved-items" aria-labelledby="saved-title">
-<h2 id="saved-title">Saved info and pictures</h2>
-<form method="dialog"><button class="btn">Back to conversation</button></form>
-<div id="saved-list"></div>
-</dialog>
+
 <script src="guides.js"></script>
 <script src="guide-engine.js"></script>
 <script src="app.js?v=3"></script>

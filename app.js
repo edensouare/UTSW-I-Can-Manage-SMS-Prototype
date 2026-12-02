@@ -78,30 +78,24 @@ function downloadPicture(src,caption){
  badge.append(svg);link.append(badge);
  return link;
 }
-function openSaved(){
- const list=$('#saved-list');
- list.replaceChildren();
- if(!savedItems.length)list.append(mk('p','','Reply SAVE after a module message to keep its information and pictures here.'));
- for(const item of savedItems){
-   const card=mk('article');
-   if(item.caption)card.append(mk('h3','',item.caption));
-   card.append(mk('p','',item.text));
-   if(item.image){
-     const row=mk('div','saved-img-row');
-     const pic=mk('img');pic.src=item.image;pic.alt=item.caption||'Module picture';
-     row.append(pic,downloadPicture(item.image,item.caption));
-     card.append(row);
-   }
-   const remove=mk('button','save-action','Remove');
-   remove.onclick=()=>{
-     if(storeItems(savedItems.filter(entry=>!sameItem(entry,item)))){
-       openSaved();
-       $('#saved-items button').focus();
-     }
-   };
-   card.append(remove);list.append(card);
+function sendSavedItems(){
+ S.lastSavedList=savedItems.slice();
+ if(!savedItems.length){
+   say('You haven’t saved anything yet. Reply SAVE after a module message to keep it here.');
+   return;
  }
- if(!$('#saved-items').open)$('#saved-items').showModal();
+ savedItems.forEach((item,index)=>{
+   const title='Saved '+(index+1)+(item.caption?' · '+item.caption:'');
+   say(title+'\n'+item.text,{attachment:item});
+ });
+ say('To remove an item from Saved, text REMOVE SAVED and its number (for example, REMOVE SAVED 1).');
+}
+function removeSavedItem(number){
+ const item=S.lastSavedList?.[number-1];
+ if(!item){say('Text SAVED to see your items and their numbers.');return}
+ if(!savedItems.some(entry=>sameItem(entry,item))){say('That item has already been removed.');return}
+ if(storeItems(savedItems.filter(entry=>!sameItem(entry,item))))say('Removed item '+number+' from Saved.');
+ else say('Your browser could not remove that item. Please try again.');
 }
 function saveLatestSlide(){
  const target=S.msgs.slice().reverse().find(isSaveableSlide);
@@ -140,7 +134,8 @@ S.msgs.forEach(m=>{const d=document.createElement('div');d.className='m'+(m.a?''
 if(m.lk||m.slide?.lk){const lk=m.lk||m.slide.lk;if(LK[lk]){const b=document.createElement('button');b.className='lk';b.textContent=LK[lk];b.onclick=()=>openMC(lk);d.append(b)}}
 th.append(d);
 if(m.ts){const tm=mk('div','mt'+(m.a?'':' me'),m.ts);th.append(tm)}
-if(m.slide?.image){const src=m.slide.photo||m.slide.image;const row=mk('div','pic-row');const frame=mk('div','pic');const img=mk('img');img.src=src;img.alt=m.slide.caption||'Module picture';img.onload=()=>{th.scrollTop=th.scrollHeight;syncScrollBar(false)};img.onerror=()=>{row.remove();syncScrollBar(false)};frame.append(img);row.append(frame,downloadPicture(src,m.slide.caption));th.append(row)}
+const attachment=m.attachment||m.slide;
+if(attachment?.image){const src=attachment.photo||attachment.image;const row=mk('div','pic-row');const frame=mk('div','pic');const img=mk('img');img.src=src;img.alt=attachment.caption||'Module picture';img.onload=()=>{th.scrollTop=th.scrollHeight;syncScrollBar(false)};img.onerror=()=>{row.remove();syncScrollBar(false)};frame.append(img);row.append(frame,downloadPicture(src,attachment.caption));th.append(row)}
 });
 const last=S.msgs[S.msgs.length-1];
 if(last&&!last.a){const dl=document.createElement('div');dl.className='dl';dl.textContent='Delivered';th.append(dl)}
@@ -174,10 +169,7 @@ else{el.append(mk('h2','',t[0]),mk('p','mut2',t[1]));for(let i=0;i<4;i++){const 
 }
 async function go(text){
  const v=text.trim();if(!v||!S.on||S.busy)return;
- const command=v.toUpperCase();
- const homePick=S.ctx==='home' && /^\d+$/.test(v) && withResume(homeChoices())[Number(v)-1];
- if(command==='SAVED'||command==='SAVED INFO AND PICTURES'||homePick?.[1]==='SAVED'){openSaved();return}
- const session=S;session.busy=true;session.msgs.push({a:0,t:v,ts:stamp()});session.q=[];render();sync();
+ const session=S;session.busy=true;session.msgs.push({a:0,t:v,ts:stamp()});render();sync();
  await new Promise(resolve=>setTimeout(resolve,650));
  if(session!==S||!S.on)return;
  try{await respond(v.toUpperCase())}finally{if(session===S){session.busy=false;sync();render()}}
@@ -234,7 +226,9 @@ async function respond(T){
 if(T==='STOP'){say('Texts are off.');S.on=false;S.q=[];$('#settings').open=true;sync();return}
 if(T==='MENU')return menu();
 if(S.ctx==='home' && /^\d+$/.test(T)){const pick=withResume(homeChoices())[Number(T)-1];if(pick)T=pick[1]}
-if(/^(SAVED|SAVED INFO AND PICTURES)$/.test(T))return openSaved();
+if(/^(SAVED|SAVED ITEMS|SAVED INFO AND PICTURES)$/.test(T))return sendSavedItems();
+const removal=T.match(/^REMOVE SAVED (\d+)$/);
+if(removal)return removeSavedItem(Number(removal[1]));
 const clean=T.replace(/[’']/g,'').replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 if(/^(?:SAVE|SAVE THIS|SAVE INFO)$/.test(clean))return saveLatestSlide();
 if(S.ctx==='mod' && (S.slide==='mod-menu' || !S.slide) && /^(?:[1-9]|10)$/.test(T.trim())){T='GUIDE '+T.trim()}
